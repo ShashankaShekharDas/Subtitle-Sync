@@ -16,8 +16,6 @@ public class BaseSyncSubtitle(int retryCount = 3)
             SyncSubtitlesForDirectoryAndSubDirectories(subDirectory);
         }
         
-        Console.WriteLine($"Trying to sync subtitles for {directory}");
-
         var allFilesInDirectory = Directory.GetFiles(directory);
         var videoFilesInDirectory = allFilesInDirectory.Where(file => Constants.VideoFileFormats.Contains(Path.GetExtension(file)));
 
@@ -39,10 +37,10 @@ public class BaseSyncSubtitle(int retryCount = 3)
             }
         }
 
-        if (videoAndSubtitlePair.Count != 0)
-        {
-            SyncForFiles(videoAndSubtitlePair);
-        }
+        if (videoAndSubtitlePair.Count == 0) return;
+        
+        Console.WriteLine($"Trying to sync subtitles for {directory}");
+        SyncForFiles(videoAndSubtitlePair);
     }
 
     private bool SyncForFiles(IEnumerable<string[]> videoAndSubtitlePair)
