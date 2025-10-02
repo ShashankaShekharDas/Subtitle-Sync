@@ -1,0 +1,1 @@
+Project to automatically sync subtitles for all sub directories containing video files and subtitles
