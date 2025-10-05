@@ -1,101 +1,105 @@
 using System.Diagnostics;
 using AutoSubtitleSync.Helpers;
 
-namespace AutoSubtitleSync.SubtitleSync;
-
-public class BaseSyncSubtitle(int retryCount = 3)
+namespace AutoSubtitleSync.SubtitleSync
 {
-    private const string SubtitleExtension = ".srt";
-
-    public void SyncSubtitlesForDirectoryAndSubDirectories(string directory)
+    public class BaseSyncSubtitle(int retryCount = 3)
     {
-        var subDirectories = Directory.GetDirectories(directory);
-        var videoAndSubtitlePair = new List<string[]>();
-        foreach (var subDirectory in subDirectories)
-        {
-            SyncSubtitlesForDirectoryAndSubDirectories(subDirectory);
-        }
-        
-        var allFilesInDirectory = Directory.GetFiles(directory);
-        var videoFilesInDirectory = allFilesInDirectory.Where(file => Constants.VideoFileFormats.Contains(Path.GetExtension(file)));
+        private const string SubtitleExtension = ".srt";
 
-        foreach (var videoFile in videoFilesInDirectory)
+        public void SyncSubtitlesForDirectoryAndSubDirectories(string directory)
         {
-            var fileNameWithoutExtension = Path.GetFileNameWithoutExtension(videoFile);
-            var subtitleFile = allFilesInDirectory.Where(
-                file => Path.GetFileNameWithoutExtension(file).StartsWith(fileNameWithoutExtension) 
-                        && Path.GetExtension(file) == SubtitleExtension
-                        && 
-                            (
-                                Path.GetFileNameWithoutExtension(file).Replace(fileNameWithoutExtension, "") == "" 
-                                || Path.GetFileNameWithoutExtension(file).Replace(fileNameWithoutExtension, "").Contains("eng")
-                            )
-                        );
-            foreach (var subtitle in subtitleFile)
+            var subDirectories = Directory.GetDirectories(directory);
+            var videoAndSubtitlePair = new List<string[]>();
+            foreach (var subDirectory in subDirectories)
             {
-                videoAndSubtitlePair.Add([videoFile, subtitle]);
+                SyncSubtitlesForDirectoryAndSubDirectories(subDirectory);
             }
-        }
+        
+            var allFilesInDirectory = Directory.GetFiles(directory);
+            var videoFilesInDirectory = allFilesInDirectory.Where(file => Constants.VideoFileFormats.Contains(Path.GetExtension(file)));
 
-        if (videoAndSubtitlePair.Count == 0) return;
-        
-        Console.WriteLine($"Trying to sync subtitles for {directory}");
-        SyncForFiles(videoAndSubtitlePair);
-    }
-
-    private bool SyncForFiles(IEnumerable<string[]> videoAndSubtitlePair)
-    {
-        var maxDegreeOfParallelism = Math.Max(1, Environment.ProcessorCount / 2);
-        var parallelOptions = new ParallelOptions
-        {
-            MaxDegreeOfParallelism = maxDegreeOfParallelism
-        };
-        
-        var stopwatch = new Stopwatch();
-        stopwatch.Start();
-        
-        Parallel.ForEach(videoAndSubtitlePair, parallelOptions, pair =>
-        {
-            var isSubtitleSyncSuccessful = false;
-            var tried = 0;
-            while (tried < retryCount && !isSubtitleSyncSuccessful)
+            foreach (var videoFile in videoFilesInDirectory)
             {
-                var videoPath = pair[0];
-                var subtitlePath = pair[1];
-
-                var subtitleSyncProcess = new ProcessStartInfo
+                var fileNameWithoutExtension = Path.GetFileNameWithoutExtension(videoFile);
+                var subtitleFile = allFilesInDirectory.Where(
+                        file => Path.GetFileNameWithoutExtension(file).StartsWith(fileNameWithoutExtension) 
+                                && Path.GetExtension(file) == SubtitleExtension
+                                && 
+                                (
+                                    Path.GetFileNameWithoutExtension(file).Replace(fileNameWithoutExtension, "") == "" 
+                                    || Path.GetFileNameWithoutExtension(file).Replace(fileNameWithoutExtension, "").Contains("eng")
+                                )
+                    );
+                foreach (var subtitle in subtitleFile)
                 {
-                    FileName = "/bin/bash",
-                    ArgumentList =
-                        { $"{Directory.GetCurrentDirectory()}/SubtitleSync/sync-sub.sh", videoPath, subtitlePath },
-                    RedirectStandardOutput = true,
-                    RedirectStandardError = true,
-                    UseShellExecute = false,
-                    CreateNoWindow = true
-                };
-
-                using var process = System.Diagnostics.Process.Start(subtitleSyncProcess);
-                if (process is null) continue;
-
-                var stdout = process.StandardOutput.ReadToEnd();
-                var stderr = process.StandardError.ReadToEnd();
-                process.WaitForExit();
-
-                if (process.ExitCode != 0)
-                {
-                    Console.Error.WriteLine(
-                        $"sync-sub.sh failed for:\nVideo: {videoPath}\nSubtitle: {subtitlePath}\nError: {stderr}");
-                    tried++;
-                }
-                else
-                {
-                    isSubtitleSyncSuccessful = true;
+                    videoAndSubtitlePair.Add([videoFile, subtitle]);
                 }
             }
-        });
+
+            if (videoAndSubtitlePair.Count == 0) return;
         
-        stopwatch.Stop();
-        Console.WriteLine($"Syncing subtitles took {stopwatch.ElapsedMilliseconds}ms. Had {videoAndSubtitlePair.Count()} files to sync. {Environment.NewLine}");
-        return true;
+            Console.WriteLine($"Trying to sync subtitles for {directory}");
+            SyncForFiles(videoAndSubtitlePair);
+        }
+
+        private bool SyncForFiles(IEnumerable<string[]> videoAndSubtitlePair)
+        {
+            var maxDegreeOfParallelism = Math.Max(1, 
+                    Math.Min(Environment.ProcessorCount / 2, videoAndSubtitlePair.Count())
+                );
+            Console.WriteLine($"Using {maxDegreeOfParallelism} number of threads.");
+            var parallelOptions = new ParallelOptions
+            {
+                MaxDegreeOfParallelism = maxDegreeOfParallelism
+            };
+        
+            var stopwatch = new Stopwatch();
+            stopwatch.Start();
+        
+            Parallel.ForEach(videoAndSubtitlePair, parallelOptions, pair =>
+            {
+                var isSubtitleSyncSuccessful = false;
+                var tried = 0;
+                while (tried < retryCount && !isSubtitleSyncSuccessful)
+                {
+                    var videoPath = pair[0];
+                    var subtitlePath = pair[1];
+
+                    var subtitleSyncProcess = new ProcessStartInfo
+                    {
+                        FileName = "/bin/bash",
+                        ArgumentList =
+                            { $"{Directory.GetCurrentDirectory()}/SubtitleSync/sync-sub.sh", videoPath, subtitlePath },
+                        RedirectStandardOutput = true,
+                        RedirectStandardError = true,
+                        UseShellExecute = false,
+                        CreateNoWindow = true
+                    };
+
+                    using var process = System.Diagnostics.Process.Start(subtitleSyncProcess);
+                    if (process is null) continue;
+
+                    var stdout = process.StandardOutput.ReadToEnd();
+                    var stderr = process.StandardError.ReadToEnd();
+                    process.WaitForExit();
+
+                    if (process.ExitCode != 0)
+                    {
+                        Console.Error.WriteLine(
+                            $"sync-sub.sh failed for:\nVideo: {videoPath}\nSubtitle: {subtitlePath}\nError: {stderr}");
+                        tried++;
+                    }
+                    else
+                    {
+                        isSubtitleSyncSuccessful = true;
+                    }
+                }
+            });
+        
+            stopwatch.Stop();
+            Console.WriteLine($"Syncing subtitles took {stopwatch.ElapsedMilliseconds}ms. Had {videoAndSubtitlePair.Count()} files to sync. {Environment.NewLine}");
+            return true;
+        }
     }
 }

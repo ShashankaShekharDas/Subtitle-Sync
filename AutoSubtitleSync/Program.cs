@@ -1,15 +1,21 @@
-﻿using AutoSubtitleSync.SubtitleSync;
+﻿using System.Configuration;
+using AutoSubtitleSync.SubtitleSync;
 
-namespace AutoSubtitleSync;
-
-public static class Program
+namespace AutoSubtitleSync
 {
-    private static void Main()
+    public static class Program
     {
-        var baseSubtitleSync = new BaseSyncSubtitle();
-        var baseMediaDirectory = Environment.GetEnvironmentVariable("BaseMediaDirectory") 
-                                 ?? throw new DirectoryNotFoundException("BaseMediaDirectory is not set in environment variables.");
+        private static void Main()
+        {
+            var baseSubtitleSync = new BaseSyncSubtitle();
+            var baseMediaDirectory = ConfigurationManager.AppSettings["BaseMediaDirectory"];
 
-        baseSubtitleSync.SyncSubtitlesForDirectoryAndSubDirectories(baseMediaDirectory);
+            if (string.IsNullOrEmpty(baseMediaDirectory))
+            {
+                throw new ArgumentException("BaseMediaDirectory not found in app.config");       
+            }
+
+            baseSubtitleSync.SyncSubtitlesForDirectoryAndSubDirectories(baseMediaDirectory);
+        }
     }
 }
