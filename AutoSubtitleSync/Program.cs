@@ -7,8 +7,9 @@ namespace AutoSubtitleSync
     {
         private static void Main()
         {
-            var baseSubtitleSync = new BaseSyncSubtitle();
             var baseMediaDirectory = ConfigurationManager.AppSettings["BaseMediaDirectory"];
+            var elasticUri = ConfigurationManager.AppSettings["ElasticLoggingUri"] ?? throw new ArgumentException("ElasticLoggingUri not found in app.config");
+            var baseSubtitleSync = new BaseSyncSubtitle(elasticUri);
 
             if (string.IsNullOrEmpty(baseMediaDirectory))
             {

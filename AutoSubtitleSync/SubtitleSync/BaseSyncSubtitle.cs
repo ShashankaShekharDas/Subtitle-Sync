@@ -1,19 +1,34 @@
 using System.Diagnostics;
 using AutoSubtitleSync.Helpers;
+using AutoSubtitleSync.Logging;
+using AutoSubtitleSync.Logging.Model;
+using DatabaseClient.Databases.Elastic;
 
 namespace AutoSubtitleSync.SubtitleSync
 {
-    public class BaseSyncSubtitle(int retryCount = 3)
+    public class BaseSyncSubtitle(string elasticUri, int retryCount = 3)
     {
         private const string SubtitleExtension = ".srt";
+        private readonly GenericElasticHelper<ElasticStatsLoggingModel> _elasticHelper = new(elasticUri);
 
-        public void SyncSubtitlesForDirectoryAndSubDirectories(string directory)
+        private async Task<bool> LogRecordToElastic(string directoryName, int timeTakenInSeconds)
+        {
+            var elasticLogRecords = new ElasticStatsLoggingModel
+                                    {
+                                        DirectoryName = new DirectoryInfo(directoryName).Name,
+                                        TimeTakenInSeconds = timeTakenInSeconds
+                                    };
+            var isInsertSuccess = await _elasticHelper.InsertData(elasticLogRecords, retryCount);
+            return isInsertSuccess;
+        }
+
+        public async Task SyncSubtitlesForDirectoryAndSubDirectories(string directory)
         {
             var subDirectories = Directory.GetDirectories(directory);
             var videoAndSubtitlePair = new List<string[]>();
             foreach (var subDirectory in subDirectories)
             {
-                SyncSubtitlesForDirectoryAndSubDirectories(subDirectory);
+                await SyncSubtitlesForDirectoryAndSubDirectories(subDirectory);
             }
         
             var allFilesInDirectory = Directory.GetFiles(directory);
@@ -37,10 +52,22 @@ namespace AutoSubtitleSync.SubtitleSync
                 }
             }
 
-            if (videoAndSubtitlePair.Count == 0) return;
-        
+            if (videoAndSubtitlePair.Count == 0)
+            {
+                return;
+            }
+
+            
+        #region Sync subtitle and LogToElastic
             Console.WriteLine($"Trying to sync subtitles for {directory}");
+            var stopwatch = new Stopwatch();
+            stopwatch.Start();
             SyncForFiles(videoAndSubtitlePair);
+            stopwatch.Stop();
+            
+            await LogRecordToElastic(directory, stopwatch.Elapsed.Seconds);
+        #endregion
+            
         }
 
         private bool SyncForFiles(IEnumerable<string[]> videoAndSubtitlePair)
@@ -53,9 +80,6 @@ namespace AutoSubtitleSync.SubtitleSync
             {
                 MaxDegreeOfParallelism = maxDegreeOfParallelism
             };
-        
-            var stopwatch = new Stopwatch();
-            stopwatch.Start();
         
             Parallel.ForEach(videoAndSubtitlePair, parallelOptions, pair =>
             {
@@ -78,7 +102,10 @@ namespace AutoSubtitleSync.SubtitleSync
                     };
 
                     using var process = System.Diagnostics.Process.Start(subtitleSyncProcess);
-                    if (process is null) continue;
+                    if (process is null)
+                    {
+                        continue;
+                    }
 
                     var stdout = process.StandardOutput.ReadToEnd();
                     var stderr = process.StandardError.ReadToEnd();
@@ -96,9 +123,6 @@ namespace AutoSubtitleSync.SubtitleSync
                     }
                 }
             });
-        
-            stopwatch.Stop();
-            Console.WriteLine($"Syncing subtitles took {stopwatch.ElapsedMilliseconds}ms. Had {videoAndSubtitlePair.Count()} files to sync. {Environment.NewLine}");
             return true;
         }
     }

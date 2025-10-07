@@ -10,7 +10,7 @@
     
     <PropertyGroup>
         <PackageId>AutoSubtitleSync</PackageId>
-        <Version>0.1.0</Version>
+        <Version>0.2.0</Version>
         <Authors>Shashanka Das</Authors>
         <Description>Syncs subtitle with voice in video files</Description>
         <RepositoryUrl>http://192.168.1.240:3000/api/packages/shashanka/nuget/index.json</RepositoryUrl>
@@ -29,11 +29,8 @@
   </ItemGroup>
 
   <ItemGroup>
+    <PackageReference Include="DatabaseClient" Version="1.0.0" />
     <PackageReference Include="System.Configuration.ConfigurationManager" Version="8.0.0" />
-  </ItemGroup>
-
-  <ItemGroup>
-    <Folder Include="Logging\" />
   </ItemGroup>
 
 </Project>
