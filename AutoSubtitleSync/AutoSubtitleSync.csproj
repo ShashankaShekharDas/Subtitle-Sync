@@ -29,7 +29,7 @@
   </ItemGroup>
 
   <ItemGroup>
-    <PackageReference Include="DatabaseClient" Version="1.0.0" />
+    <PackageReference Include="HomelabDatabaseClient" Version="1.0.1" />
     <PackageReference Include="System.Configuration.ConfigurationManager" Version="8.0.0" />
   </ItemGroup>
 
