@@ -5,7 +5,7 @@ namespace AutoSubtitleSync
 {
     public static class Program
     {
-        private static void Main()
+        private static async Task Main()
         {
             var baseMediaDirectory = ConfigurationManager.AppSettings["BaseMediaDirectory"];
             var elasticUri = ConfigurationManager.AppSettings["ElasticLoggingUri"] ?? throw new ArgumentException("ElasticLoggingUri not found in app.config");
@@ -16,7 +16,7 @@ namespace AutoSubtitleSync
                 throw new ArgumentException("BaseMediaDirectory not found in app.config");       
             }
 
-            baseSubtitleSync.SyncSubtitlesForDirectoryAndSubDirectories(baseMediaDirectory);
+            await baseSubtitleSync.SyncSubtitlesForDirectoryAndSubDirectories(baseMediaDirectory);
         }
     }
 }

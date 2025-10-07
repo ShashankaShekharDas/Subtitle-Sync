@@ -1,6 +1,5 @@
 using System.Diagnostics;
 using AutoSubtitleSync.Helpers;
-using AutoSubtitleSync.Logging;
 using AutoSubtitleSync.Logging.Model;
 using DatabaseClient.Databases.Elastic;
 
@@ -18,8 +17,7 @@ namespace AutoSubtitleSync.SubtitleSync
                                         DirectoryName = new DirectoryInfo(directoryName).Name,
                                         TimeTakenInSeconds = timeTakenInSeconds
                                     };
-            var isInsertSuccess = await _elasticHelper.InsertData(elasticLogRecords, retryCount);
-            return isInsertSuccess;
+            return await _elasticHelper.InsertData(elasticLogRecords, retryCount);
         }
 
         public async Task SyncSubtitlesForDirectoryAndSubDirectories(string directory)
