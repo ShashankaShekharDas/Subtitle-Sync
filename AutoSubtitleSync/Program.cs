@@ -1,4 +1,5 @@
 ﻿using System.Configuration;
+using AutoSubtitleSync.Helpers;
 using AutoSubtitleSync.SubtitleSync;
 
 namespace AutoSubtitleSync
@@ -7,16 +8,31 @@ namespace AutoSubtitleSync
     {
         private static async Task Main()
         {
-            var baseMediaDirectory = ConfigurationManager.AppSettings["BaseMediaDirectory"];
-            var elasticUri = ConfigurationManager.AppSettings["ElasticLoggingUri"] ?? throw new ArgumentException("ElasticLoggingUri not found in app.config");
-            var baseSubtitleSync = new BaseSyncSubtitle(elasticUri);
+            await FirstTimeSetup.Startup();
+            var unfinishedJob = await CheckIfUnfinishedSyncPresent();
+            var baseSubtitleSync = new BaseSyncSubtitle();
 
-            if (string.IsNullOrEmpty(baseMediaDirectory))
+            if (!unfinishedJob)
             {
-                throw new ArgumentException("BaseMediaDirectory not found in app.config");       
+                Constants.Guid = Guid.NewGuid();
+                await baseSubtitleSync.FindAndIndexDirectoriesEligibleForSync(Constants.BaseMediaDirectory);
+                
+                Console.WriteLine("Logging placeholder record to declare that Finding Directories was successful");
+                await DatabaseHelper.LogRowToPostgres([new KeyValuePair<string, string>("Complete", string.Empty)]);
             }
 
-            await baseSubtitleSync.SyncSubtitlesForDirectoryAndSubDirectories(baseMediaDirectory);
+            await baseSubtitleSync.SyncUnsyncedFiles();
+        }
+
+        private static async Task<bool> CheckIfUnfinishedSyncPresent()
+        {
+            var unfinishedSyncJob = await DatabaseHelper.CheckIfRowIsPresent();
+            if (!unfinishedSyncJob)
+            {
+                await DatabaseHelper.DeleteAllRows();
+            }
+
+            return unfinishedSyncJob;
         }
     }
 }

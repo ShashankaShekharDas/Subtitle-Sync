@@ -1,32 +1,23 @@
 using System.Diagnostics;
 using AutoSubtitleSync.Helpers;
 using AutoSubtitleSync.Logging.Model;
-using DatabaseClient.Databases.Elastic;
+using DatabaseClient.Constants.SQL;
 
 namespace AutoSubtitleSync.SubtitleSync
 {
-    public class BaseSyncSubtitle(string elasticUri, int retryCount = 3)
+    public class BaseSyncSubtitle(int retryCount = 3)
     {
         private const string SubtitleExtension = ".srt";
-        private readonly GenericElasticHelper<ElasticStatsLoggingModel> _elasticHelper = new(elasticUri);
-
-        private async Task<bool> LogRecordToElastic(string directoryName, int timeTakenInSeconds)
-        {
-            var elasticLogRecords = new ElasticStatsLoggingModel
-                                    {
-                                        DirectoryName = new DirectoryInfo(directoryName).Name,
-                                        TimeTakenInSeconds = timeTakenInSeconds
-                                    };
-            return await _elasticHelper.InsertData(elasticLogRecords, retryCount);
-        }
-
-        public async Task SyncSubtitlesForDirectoryAndSubDirectories(string directory)
+        private static readonly WhereClause CheckIfUnstartedOrErroredJobsExists =
+            new(nameof(PostgresRowLoggingModel.JobStatus), $"{(int)Status.NotStarted}", DatabaseOperator.Equal);
+        
+        public async Task FindAndIndexDirectoriesEligibleForSync(string directory)
         {
             var subDirectories = Directory.GetDirectories(directory);
-            var videoAndSubtitlePair = new List<string[]>();
+            var videoAndSubtitlePair = new List<KeyValuePair<string,string>>();
             foreach (var subDirectory in subDirectories)
             {
-                await SyncSubtitlesForDirectoryAndSubDirectories(subDirectory);
+                await FindAndIndexDirectoriesEligibleForSync(subDirectory);
             }
         
             var allFilesInDirectory = Directory.GetFiles(directory);
@@ -46,34 +37,25 @@ namespace AutoSubtitleSync.SubtitleSync
                     );
                 foreach (var subtitle in subtitleFile)
                 {
-                    videoAndSubtitlePair.Add([videoFile, subtitle]);
+                    videoAndSubtitlePair.Add(new KeyValuePair<string, string>(videoFile, subtitle));
                 }
             }
 
-            if (videoAndSubtitlePair.Count == 0)
+            if (!videoAndSubtitlePair.Any())
             {
                 return;
             }
-
             
-        #region Sync subtitle and LogToElastic
-            Console.WriteLine($"Trying to sync subtitles for {directory}");
-            var stopwatch = new Stopwatch();
-            stopwatch.Start();
-            SyncForFiles(videoAndSubtitlePair);
-            stopwatch.Stop();
-            
-            await LogRecordToElastic(directory, stopwatch.Elapsed.Seconds);
+        #region Log Rows to Postgres
+            await DatabaseHelper.LogRowToPostgres(videoAndSubtitlePair);
         #endregion
-            
         }
 
         private bool SyncForFiles(IEnumerable<string[]> videoAndSubtitlePair)
         {
-            var maxDegreeOfParallelism = Math.Max(1, 
-                    Math.Min(Environment.ProcessorCount / 2, videoAndSubtitlePair.Count())
-                );
-            Console.WriteLine($"Using {maxDegreeOfParallelism} number of threads.");
+            var maxDegreeOfParallelism = int.Parse(Constants.Parallelism);
+
+            
             var parallelOptions = new ParallelOptions
             {
                 MaxDegreeOfParallelism = maxDegreeOfParallelism
@@ -81,12 +63,21 @@ namespace AutoSubtitleSync.SubtitleSync
         
             Parallel.ForEach(videoAndSubtitlePair, parallelOptions, pair =>
             {
+                if (pair[0] == "Complete")
+                {
+                    return;
+                }
+
+                var stopWatch = new Stopwatch();
+                stopWatch.Start();
+                    
                 var isSubtitleSyncSuccessful = false;
                 var tried = 0;
                 while (tried < retryCount && !isSubtitleSyncSuccessful)
                 {
                     var videoPath = pair[0];
                     var subtitlePath = pair[1];
+
 
                     var subtitleSyncProcess = new ProcessStartInfo
                     {
@@ -99,13 +90,12 @@ namespace AutoSubtitleSync.SubtitleSync
                         CreateNoWindow = true
                     };
 
-                    using var process = System.Diagnostics.Process.Start(subtitleSyncProcess);
+                    using var process = Process.Start(subtitleSyncProcess);
                     if (process is null)
                     {
                         continue;
                     }
 
-                    var stdout = process.StandardOutput.ReadToEnd();
                     var stderr = process.StandardError.ReadToEnd();
                     process.WaitForExit();
 
@@ -120,8 +110,24 @@ namespace AutoSubtitleSync.SubtitleSync
                         isSubtitleSyncSuccessful = true;
                     }
                 }
+                DatabaseHelper.UpdateStatusToPostgres(pair);
+                stopWatch.Stop();
+                DatabaseHelper.LogRecordToElastic(pair.First(), stopWatch.Elapsed.Seconds, new FileInfo(pair[0]).Length);
             });
             return true;
+        }
+
+        public async Task SyncUnsyncedFiles()
+        {
+            var unSyncedRows = await DatabaseHelper.SearchForRows(CheckIfUnstartedOrErroredJobsExists);
+            var allRowsInASingleList = unSyncedRows.Select(row => (string[])[row.VideoFileDirectory, row.SubtitleFileDirectory]).ToList();
+
+            var isAllSuccess = SyncForFiles(allRowsInASingleList);
+
+            if (isAllSuccess)
+            {
+                await DatabaseHelper.DeleteAllRows();
+            }
         }
     }
 }

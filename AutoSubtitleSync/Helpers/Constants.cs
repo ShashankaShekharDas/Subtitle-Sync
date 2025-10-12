@@ -1,7 +1,14 @@
+using System.Configuration;
+
 namespace AutoSubtitleSync.Helpers
 {
     public static class Constants
     {
+        public static Guid Guid = Guid.NewGuid();
+        public static readonly string Parallelism = ConfigurationManager.AppSettings["NumberOfThreadsToUse"] ?? "1";
+        public static readonly string BaseMediaDirectory = ConfigurationManager.AppSettings["BaseMediaDirectory"] ?? throw new ArgumentException("ElasticLoggingUri not found in app.config");
+        public static readonly string ElasticUri = ConfigurationManager.AppSettings["ElasticLoggingUri"] ?? throw new ArgumentException("ElasticLoggingUri not found in app.config");
+        public static readonly string PostgresUri = ConfigurationManager.AppSettings["PostgresLoggingUri"] ?? throw new ArgumentException("PostgresUri not found in app.config");
         public static readonly HashSet<string> VideoFileFormats =
         [
             ".webm", ".mkv", ".flv", ".vob", ".ogv", ".ogg", ".drc", ".gifv", ".mng", ".avi", ".mts", ".m2ts", ".ts",
