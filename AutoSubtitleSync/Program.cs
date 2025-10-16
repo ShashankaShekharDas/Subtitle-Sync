@@ -1,5 +1,4 @@
-﻿using System.Configuration;
-using AutoSubtitleSync.Helpers;
+﻿using AutoSubtitleSync.Helpers;
 using AutoSubtitleSync.SubtitleSync;
 
 namespace AutoSubtitleSync
@@ -16,7 +15,7 @@ namespace AutoSubtitleSync
             {
                 Constants.Guid = Guid.NewGuid();
                 await baseSubtitleSync.FindAndIndexDirectoriesEligibleForSync(Constants.BaseMediaDirectory);
-                
+
                 Console.WriteLine("Logging placeholder record to declare that Finding Directories was successful");
                 await DatabaseHelper.LogRowToPostgres([new KeyValuePair<string, string>("Complete", string.Empty)]);
             }

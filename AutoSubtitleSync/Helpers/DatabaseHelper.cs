@@ -2,18 +2,30 @@ using AutoSubtitleSync.Logging.Model;
 using DatabaseClient.Constants.SQL;
 using DatabaseClient.Databases.Elastic;
 using DatabaseClient.Databases.Postgres;
+using DatabaseClient.Interfaces;
 
 namespace AutoSubtitleSync.Helpers
 {
     public static class DatabaseHelper
     {
-        private static readonly WhereClause CheckIfUnfinishedJobExists = new(nameof(PostgresRowLoggingModel.VideoFileDirectory), "Complete", DatabaseOperator.Equal);
-        private static readonly GenericElasticHelper<ElasticStatsLoggingModel> ElasticHelper = new(Constants.ElasticUri);
-        private static readonly GenericPostgresDatabaseHelper<PostgresRowLoggingModel> PostgresHelper = new(Constants.PostgresUri);
+        private static readonly WhereClause CheckIfUnfinishedJobExists =
+            new(nameof(PostgresRowLoggingModel.VideoFileDirectory), "Complete", DatabaseOperator.Equal);
 
-        public static void LogRecordToElastic(string directoryName, 
-                                                    int timeTakenInSeconds,
-                                                    long sizeInBytes)
+        private static IElasticHelper<ElasticStatsLoggingModel> _elasticHelper = new GenericElasticHelper<ElasticStatsLoggingModel>(Constants.ElasticUri);
+
+        private static IGenericSqlDatabaseHelper<PostgresRowLoggingModel> _postgresHelper =
+            new GenericPostgresDatabaseHelper<PostgresRowLoggingModel>(Constants.PostgresUri);
+
+        public static void Init(IElasticHelper<ElasticStatsLoggingModel> elasticHelper,
+                                IGenericSqlDatabaseHelper<PostgresRowLoggingModel> databaseHelper)
+        {
+            _elasticHelper = elasticHelper;
+            _postgresHelper = databaseHelper;
+        }
+
+        public static void LogRecordToElastic(string directoryName,
+                                              int timeTakenInSeconds,
+                                              long sizeInBytes)
         {
             var elasticLogRecords = new ElasticStatsLoggingModel
             {
@@ -22,13 +34,13 @@ namespace AutoSubtitleSync.Helpers
                 TimeTakenInSeconds = timeTakenInSeconds,
                 SizeInBytes = sizeInBytes
             };
-            ElasticHelper.InsertData([elasticLogRecords]);
+            _elasticHelper.InsertData([elasticLogRecords]);
         }
-        
+
         public static async Task<bool> LogRowToPostgres(List<KeyValuePair<string, string>> rowsToInsert)
         {
             var rowList = new List<PostgresRowLoggingModel>();
-            
+
             foreach (var rowToInsert in rowsToInsert)
             {
                 var postgresRow = new PostgresRowLoggingModel
@@ -40,10 +52,10 @@ namespace AutoSubtitleSync.Helpers
                 };
                 rowList.Add(postgresRow);
             }
-            
-            return await PostgresHelper.InsertDataAsync(rowList);
+
+            return await _postgresHelper.InsertDataAsync(rowList);
         }
-        
+
         public static async Task<bool> CheckIfRowIsPresent()
         {
             var searchedRow = await SearchForRows(CheckIfUnfinishedJobExists);
@@ -52,24 +64,24 @@ namespace AutoSubtitleSync.Helpers
 
         public static async Task<List<PostgresRowLoggingModel>> SearchForRows(WhereClause clause)
         {
-            var filteredRows = await PostgresHelper.SearchRows([clause], PostgresRowLoggingModel.Deserialize);
+            var filteredRows = await _postgresHelper.SearchRows([clause], PostgresRowLoggingModel.Deserialize);
             return filteredRows ?? [];
         }
 
         public static async Task DeleteAllRows()
         {
-            await PostgresHelper.DeleteRowsAsync(null);
+            await _postgresHelper.DeleteRowsAsync(null);
         }
 
         public static void UpdateStatusToPostgres(string[] pair)
         {
             var deletingWhereClause = new List<WhereClause>
             {
-                new WhereClause(nameof(PostgresRowLoggingModel.VideoFileDirectory), pair[0], DatabaseOperator.Equal),
-                new WhereClause(nameof(PostgresRowLoggingModel.SubtitleFileDirectory), pair[1], DatabaseOperator.Equal)
+                new(nameof(PostgresRowLoggingModel.VideoFileDirectory), pair[0], DatabaseOperator.Equal),
+                new(nameof(PostgresRowLoggingModel.SubtitleFileDirectory), pair[1], DatabaseOperator.Equal)
             };
-            PostgresHelper.DeleteRows(deletingWhereClause);
-            
+            _postgresHelper.DeleteRows(deletingWhereClause);
+
             var postgresRow = new PostgresRowLoggingModel
             {
                 Guid = Constants.Guid.ToString(),
@@ -77,8 +89,8 @@ namespace AutoSubtitleSync.Helpers
                 SubtitleFileDirectory = pair[1],
                 JobStatus = Status.Finished
             };
-            
-            PostgresHelper.InsertData([postgresRow]);
+
+            _postgresHelper.InsertData([postgresRow]);
         }
     }
 }

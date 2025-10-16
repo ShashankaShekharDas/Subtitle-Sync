@@ -10,7 +10,7 @@
     
     <PropertyGroup>
         <PackageId>AutoSubtitleSync</PackageId>
-        <Version>1.0.1</Version>
+        <Version>1.1.1</Version>
         <Authors>Shashanka Das</Authors>
         <Description>Syncs subtitle with voice in video files</Description>
         <RepositoryUrl>http://100.79.209.74:3000/api/packages/shashanka/nuget/index.json</RepositoryUrl>
@@ -29,7 +29,7 @@
   </ItemGroup>
 
   <ItemGroup>
-    <PackageReference Include="HomelabDatabaseClient" Version="1.1.1" />
+    <PackageReference Include="HomelabDatabaseClient" Version="1.2.1" />
     <PackageReference Include="System.Configuration.ConfigurationManager" Version="8.0.0" />
   </ItemGroup>
 

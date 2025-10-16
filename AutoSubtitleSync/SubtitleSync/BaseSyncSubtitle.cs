@@ -8,18 +8,19 @@ namespace AutoSubtitleSync.SubtitleSync
     public class BaseSyncSubtitle(int retryCount = 3)
     {
         private const string SubtitleExtension = ".srt";
+
         private static readonly WhereClause CheckIfUnstartedOrErroredJobsExists =
             new(nameof(PostgresRowLoggingModel.JobStatus), $"{(int)Status.NotStarted}", DatabaseOperator.Equal);
-        
+
         public async Task FindAndIndexDirectoriesEligibleForSync(string directory)
         {
             var subDirectories = Directory.GetDirectories(directory);
-            var videoAndSubtitlePair = new List<KeyValuePair<string,string>>();
+            var videoAndSubtitlePair = new List<KeyValuePair<string, string>>();
             foreach (var subDirectory in subDirectories)
             {
                 await FindAndIndexDirectoriesEligibleForSync(subDirectory);
             }
-        
+
             var allFilesInDirectory = Directory.GetFiles(directory);
             var videoFilesInDirectory = allFilesInDirectory.Where(file => Constants.VideoFileFormats.Contains(Path.GetExtension(file)));
 
@@ -27,11 +28,11 @@ namespace AutoSubtitleSync.SubtitleSync
             {
                 var fileNameWithoutExtension = Path.GetFileNameWithoutExtension(videoFile);
                 var subtitleFile = allFilesInDirectory.Where(
-                        file => Path.GetFileNameWithoutExtension(file).StartsWith(fileNameWithoutExtension) 
+                        file => Path.GetFileNameWithoutExtension(file).StartsWith(fileNameWithoutExtension)
                                 && Path.GetExtension(file) == SubtitleExtension
-                                && 
+                                &&
                                 (
-                                    Path.GetFileNameWithoutExtension(file).Replace(fileNameWithoutExtension, "") == "" 
+                                    Path.GetFileNameWithoutExtension(file).Replace(fileNameWithoutExtension, "") == ""
                                     || Path.GetFileNameWithoutExtension(file).Replace(fileNameWithoutExtension, "").Contains("eng")
                                 )
                     );
@@ -45,22 +46,23 @@ namespace AutoSubtitleSync.SubtitleSync
             {
                 return;
             }
-            
+
         #region Log Rows to Postgres
             await DatabaseHelper.LogRowToPostgres(videoAndSubtitlePair);
         #endregion
+
         }
 
         private bool SyncForFiles(IEnumerable<string[]> videoAndSubtitlePair)
         {
             var maxDegreeOfParallelism = int.Parse(Constants.Parallelism);
 
-            
+
             var parallelOptions = new ParallelOptions
             {
                 MaxDegreeOfParallelism = maxDegreeOfParallelism
             };
-        
+
             Parallel.ForEach(videoAndSubtitlePair, parallelOptions, pair =>
             {
                 if (pair[0] == "Complete")
@@ -70,7 +72,7 @@ namespace AutoSubtitleSync.SubtitleSync
 
                 var stopWatch = new Stopwatch();
                 stopWatch.Start();
-                    
+
                 var isSubtitleSyncSuccessful = false;
                 var tried = 0;
                 while (tried < retryCount && !isSubtitleSyncSuccessful)
@@ -110,6 +112,7 @@ namespace AutoSubtitleSync.SubtitleSync
                         isSubtitleSyncSuccessful = true;
                     }
                 }
+
                 DatabaseHelper.UpdateStatusToPostgres(pair);
                 stopWatch.Stop();
                 DatabaseHelper.LogRecordToElastic(pair.First(), stopWatch.Elapsed.Seconds, new FileInfo(pair[0]).Length);
